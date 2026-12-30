@@ -242,6 +242,25 @@ describe("audit-ci compatibility", () => {
       expect(notices).toMatch(/invalid expiry.*GHSA-35jh-r3h4-6jhm/);
     });
 
+    it("lets the first record for a key win, as audit-ci does", () => {
+      // A later duplicate must not revive an exception that was switched off or lapsed.
+      const id = "GHSA-35jh-r3h4-6jhm";
+      expect(load([{ [id]: { active: false } }, id]).allowlist).toEqual([]);
+      expect(load([{ [id]: { expiry: "next week" } }, id]).allowlist).toEqual([]);
+      expect(load([{ [id]: { expiry: "2020-01-01" } }, id]).allowlist).toEqual([
+        { id, expires: "2020-01-01T00:00:00.000Z" },
+      ]);
+      expect(load([id, { [id]: { active: false } }]).allowlist).toEqual([id]);
+    });
+
+    it("treats a scoped key and a bare advisory as different records", () => {
+      const { allowlist } = load([
+        { "GHSA-35jh-r3h4-6jhm|lodash": { active: false } },
+        "GHSA-35jh-r3h4-6jhm",
+      ]);
+      expect(allowlist).toEqual(["GHSA-35jh-r3h4-6jhm"]);
+    });
+
     it("reports module and path keys it cannot express", () => {
       const { allowlist, notices } = load([
         { axios: { active: true } },

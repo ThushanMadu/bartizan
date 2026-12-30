@@ -56,8 +56,19 @@ function translateAllowlist(list: unknown[], source: string): {
   const invalidExpiry: string[] = [];
   let bare = 0;
 
+  // audit-ci keeps the first record for a key and drops later ones before it
+  // looks at `active` or `expiry`. Matching that matters: otherwise a duplicate
+  // further down would revive an exception that was switched off or has expired.
+  const seen = new Set<string>();
+  const isDuplicate = (key: string): boolean => {
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  };
+
   list.forEach((raw, i) => {
     if (typeof raw === "string") {
+      if (isDuplicate(raw.trim())) return;
       const entry = translateKey(raw);
       if (entry === undefined) {
         unsupported.push(raw.trim());
@@ -78,6 +89,7 @@ function translateAllowlist(list: unknown[], source: string): {
     // audit-ci's object form is keyed by the entry itself, and one object may
     // hold several: {"GHSA-id": {"active": true, "expiry": "...", "notes": "..."}}
     for (const [key, value] of Object.entries(raw)) {
+      if (isDuplicate(key.trim())) continue;
       const record = (value ?? {}) as Record<string, unknown>;
       if (record.active === false) continue;
 
