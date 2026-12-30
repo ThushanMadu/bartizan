@@ -196,6 +196,67 @@ describe("audit-ci compatibility", () => {
     expect(resolveConfig({}, dir).allowlist).toEqual(["lodash|GHSA-35jh-r3h4-6jhm"]);
   });
 
+  describe("object allowlist records", () => {
+    const load = (allowlist: unknown[]) => {
+      const dir = projectWith({ "audit-ci.json": JSON.stringify({ high: true, allowlist }) });
+      const notices: string[] = [];
+      const config = resolveConfig({}, dir, (m) => notices.push(m));
+      return { allowlist: config.allowlist, notices: notices.join("\n") };
+    };
+
+    it("keeps the expiry and notes", () => {
+      // Used to crash later with "Cannot read properties of undefined (reading 'trim')".
+      const { allowlist } = load([
+        { "GHSA-35jh-r3h4-6jhm": { active: true, notes: "no fix yet", expiry: "2027-06-30" } },
+      ]);
+      expect(allowlist).toEqual([
+        { id: "GHSA-35jh-r3h4-6jhm", expires: "2027-06-30T00:00:00.000Z", reason: "no fix yet" },
+      ]);
+    });
+
+    it("flips scoped keys and splits an object holding several records", () => {
+      const { allowlist } = load([
+        { "GHSA-35jh-r3h4-6jhm|lodash": {}, "GHSA-xvch-5gv4-984h": { active: true } },
+      ]);
+      expect(allowlist).toEqual([
+        { id: "GHSA-35jh-r3h4-6jhm", module: "lodash" },
+        { id: "GHSA-xvch-5gv4-984h" },
+      ]);
+    });
+
+    it("accepts an expiry in milliseconds since the epoch", () => {
+      const { allowlist } = load([{ "GHSA-35jh-r3h4-6jhm": { expiry: 0 } }]);
+      expect(allowlist).toEqual([
+        { id: "GHSA-35jh-r3h4-6jhm", expires: "1970-01-01T00:00:00.000Z" },
+      ]);
+    });
+
+    it("drops records with active: false", () => {
+      expect(load([{ "GHSA-35jh-r3h4-6jhm": { active: false } }]).allowlist).toEqual([]);
+    });
+
+    it("drops a record with an unreadable expiry and says so", () => {
+      // Keeping it would suppress the advisory forever; audit-ci disables it too.
+      const { allowlist, notices } = load([{ "GHSA-35jh-r3h4-6jhm": { expiry: "next week" } }]);
+      expect(allowlist).toEqual([]);
+      expect(notices).toMatch(/invalid expiry.*GHSA-35jh-r3h4-6jhm/);
+    });
+
+    it("reports module and path keys it cannot express", () => {
+      const { allowlist, notices } = load([
+        { axios: { active: true } },
+        { "GHSA-35jh-r3h4-6jhm|a>b": { active: true } },
+      ]);
+      expect(allowlist).toEqual([]);
+      expect(notices).toMatch(/axios/);
+      expect(notices).toMatch(/a>b/);
+    });
+
+    it("rejects entries that are neither a string nor an object", () => {
+      expect(() => load([1234])).toThrow(/allowlist\[0\] must be a string or an object/);
+    });
+  });
+
   it("reports audit-ci path and wildcard allowlist entries it cannot express", () => {
     const dir = projectWith({
       "audit-ci.json": JSON.stringify({

@@ -3,6 +3,20 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- audit-ci compatibility mode no longer crashes on object allowlist records
+  such as `{"GHSA-…": {"active": true, "expiry": "…"}}`. `expiry` and `notes`
+  carry over, `active: false` records are skipped, and a record with an
+  unreadable expiry is ignored with a warning instead of never expiring.
+
+### Changed
+
+- README comparison updated for `audit-ci` 8, which is maintained again and
+  supports Yarn 4 and `bun audit`.
+
 ## [0.1.0] - 2026-09-11
 
 First public release. Briefly published as `lamassu`; renamed to `bartizan`
