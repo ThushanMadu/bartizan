@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-30
 
 ### Fixed
 
@@ -11,6 +11,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   such as `{"GHSA-…": {"active": true, "expiry": "…"}}`. `expiry` and `notes`
   carry over, `active: false` records are skipped, and a record with an
   unreadable expiry is ignored with a warning instead of never expiring.
+  The first record for a key wins, as in `audit-ci`.
 
 ### Changed
 
