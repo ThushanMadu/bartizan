@@ -233,7 +233,7 @@ const vulnerabilities = parseAuditOutput(rawJsonFromAnyPackageManager);
 ## How the parser works
 
 Package managers emit at least five JSON structures for the same information, and
-change them between major versions — which is how `audit-ci` broke. bartizan
+change them between major versions. bartizan
 detects the structure rather than trusting a documented format:
 
 | Output shape | Emitted by |
@@ -284,8 +284,9 @@ Yes — Yarn 1 through 4, pnpm, and Bun, plus npm. It detects which one your
 project uses. Each is checked against a real audit in CI on every commit.
 
 **Is this an `audit-ci` replacement?**
-Yes. `audit-ci` is unmaintained and doesn't support Yarn 4. bartizan reads your
-existing `audit-ci.json` unchanged — see [Replacing `audit-ci`](#replacing-audit-ci).
+It can be. `audit-ci` is actively maintained and supports the same package
+managers, so pick whichever fits your project. bartizan can read most existing
+`audit-ci.json` files — see [Moving from `audit-ci`](#replacing-audit-ci).
 
 **Does it phone home or send my data anywhere?**
 No. It only calls your package manager's audit command, which talks to the
@@ -301,13 +302,16 @@ Node.js 20 or newer. The package is ESM-only.
 
 ## Replacing `audit-ci`
 
-[`audit-ci`](https://github.com/IBM/audit-ci) is the tool most projects have used
-for this. It was last published in **July 2024**; its maintainer has
-[said](https://github.com/IBM/audit-ci/issues/354) he no longer has access to the
-repository, and Yarn 4's NDJSON audit output
-[remains unsupported](https://github.com/IBM/audit-ci/issues/332). bartizan works
-as a drop-in replacement: it reads your existing `audit-ci.json` / `.jsonc`
-(with or without a leading dot), so switching is one line in your CI script.
+[`audit-ci`](https://github.com/IBM/audit-ci) is the most widely used tool for
+this. bartizan started when `audit-ci` had gone without a release since July 2024
+and could not read Yarn 4 audit output. `audit-ci` 8, released in December 2026,
+is maintained again and supports Yarn 4 and `bun audit`. If it works for you,
+there is no need to switch.
+
+bartizan may suit you better if you want zero runtime dependencies, allowlist
+entries tied to an installed version, or a build that fails on unused allowlist
+entries. It reads your existing `audit-ci.json` / `.jsonc` (with or without a
+leading dot), so trying it is one line in your CI script.
 
 ```diff
 - "audit": "audit-ci --config ./audit-ci.jsonc"
@@ -326,21 +330,23 @@ audit-ci writes a scoped entry as `GHSA-…|package`; bartizan writes it the oth
 way round, as `package|GHSA-…`, and flips yours automatically on load. audit-ci's
 dependency-path entries (`GHSA-…|a>b>c`) and `*` wildcards have no bartizan
 equivalent — they are reported on load and must be re-written as `package|GHSA-…`
-or `package@version|GHSA-…`.
+or `package@version|GHSA-…`. The same goes for bare module
+names. Object records keep their `expiry` and `notes`, and are skipped when
+`active` is `false`.
 
 ### What differs
 
+Compared with `audit-ci` 8.1.1 (December 2026):
+
 |  | `audit-ci` | `bartizan` |
 |---|:---:|:---:|
-| Yarn 4 audit output | not supported ([#332](https://github.com/IBM/audit-ci/issues/332)) | supported |
-| Bun | via `bun.lockb` → `yarn.lock`, needs Yarn 1 installed | native `bun audit` |
-| Windows | not covered in CI | npm audit CI-verified |
-| Runtime dependencies | 9 | 0 |
-| Allowlist scoping | advisory id, or dependency path with `*` wildcards | advisory id, package, or installed version |
+| npm, Yarn 1–4, pnpm, Bun | supported | supported |
+| Minimum Node.js | 22.13 | 20 |
+| Runtime dependencies | 8 | 0 |
+| Config file | required | optional |
+| Allowlist scoping | module, advisory id, or dependency path with `*` wildcards | advisory id, package, or installed version |
 | Unused allowlist entries | reported (`show-not-found`) | reported, and `--fail-unused` fails the build |
-| Allowlist expiry | metadata field, not enforced | `expires` — the entry fails the build once the date passes |
-| Clean-build case tested | — | per package manager, in CI |
-| Actively maintained | no ([#354](https://github.com/IBM/audit-ci/issues/354)) | yes |
+| Allowlist expiry | `expiry` | `expires` |
 
 ## Contributing
 
