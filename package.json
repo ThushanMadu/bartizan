@@ -1,7 +1,7 @@
 {
   "name": "bartizan",
   "version": "0.1.0",
-  "description": "Fail your CI build when a dependency has a known vulnerability. Works with npm, Yarn 1-4, pnpm and Bun. A maintained audit-ci alternative.",
+  "description": "Fail your CI build when a dependency has a known vulnerability. Works with npm, Yarn 1-4, pnpm and Bun. Zero runtime dependencies.",
   "keywords": [
     "audit",
     "audit-ci",
@@ -57,7 +57,7 @@
     "CHANGELOG.md"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -71,6 +71,6 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "typescript": "^5.7.0",
-    "vitest": "^3.0.0"
+    "vitest": "^5.1.2"
   }
 }

@@ -1,4 +1,4 @@
-import type { AllowlistEntry } from "../core/allowlist.js";
+import { parseEntry, type AllowlistEntry, type AllowlistRule } from "../core/allowlist.js";
 import { SEVERITIES, type Severity } from "../types.js";
 
 /**
@@ -45,48 +45,96 @@ const GHSA_RE = /GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}/i;
  * do not (dependency paths, `*` wildcards, bare module names) so the caller can
  * warn about them rather than silently shipping an entry that can never match.
  */
-function translateAllowlist(list: unknown[]): {
+function translateAllowlist(list: unknown[], source: string): {
   entries: AllowlistEntry[];
   unsupported: string[];
+  invalidExpiry: string[];
   bare: number;
 } {
   const entries: AllowlistEntry[] = [];
   const unsupported: string[] = [];
+  const invalidExpiry: string[] = [];
   let bare = 0;
 
-  for (const raw of list) {
-    if (typeof raw !== "string") {
-      entries.push(raw as AllowlistEntry);
-      continue;
-    }
-    const entry = raw.trim();
-    const pipe = entry.indexOf("|");
+  // audit-ci keeps the first record for a key and drops later ones before it
+  // looks at `active` or `expiry`. Matching that matters: otherwise a duplicate
+  // further down would revive an exception that was switched off or has expired.
+  const seen = new Set<string>();
+  const isDuplicate = (key: string): boolean => {
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  };
 
-    if (pipe === -1) {
-      if (GHSA_RE.test(entry)) {
-        entries.push(entry); // advisory anywhere - identical meaning in bartizan
-        bare++;
+  list.forEach((raw, i) => {
+    if (typeof raw === "string") {
+      if (isDuplicate(raw.trim())) return;
+      const entry = translateKey(raw);
+      if (entry === undefined) {
+        unsupported.push(raw.trim());
       } else {
-        unsupported.push(entry); // bare module name - no bartizan equivalent
+        entries.push(entry);
+        if (!entry.includes("|")) bare++;
       }
-      continue;
+      return;
+    }
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      throw new Error(`${source}: allowlist[${i}] must be a string or an object`);
+    }
+    if (typeof (raw as Record<string, unknown>).id === "string") {
+      entries.push(raw as AllowlistRule); // already a bartizan rule
+      return;
     }
 
-    const left = entry.slice(0, pipe).trim();
-    const right = entry.slice(pipe + 1).trim();
-    const leftIsGhsa = GHSA_RE.test(left);
-    const rightIsGhsa = GHSA_RE.test(right);
+    // audit-ci's object form is keyed by the entry itself, and one object may
+    // hold several: {"GHSA-id": {"active": true, "expiry": "...", "notes": "..."}}
+    for (const [key, value] of Object.entries(raw)) {
+      if (isDuplicate(key.trim())) continue;
+      const record = (value ?? {}) as Record<string, unknown>;
+      if (record.active === false) continue;
 
-    if (rightIsGhsa && !leftIsGhsa) {
-      entries.push(entry); // already bartizan's `package|GHSA-id` order
-    } else if (leftIsGhsa && !rightIsGhsa && !/[>*]/.test(right)) {
-      entries.push(`${right}|${left}`); // audit-ci `GHSA-id|package` -> flip
-    } else {
-      unsupported.push(entry); // dependency path, wildcard, or ambiguous
+      const entry = translateKey(key);
+      if (entry === undefined) {
+        unsupported.push(key.trim());
+        continue;
+      }
+
+      const rule = parseEntry(entry);
+      const { expiry, notes } = record;
+      if (expiry !== undefined && expiry !== null && expiry !== "") {
+        const at = new Date(expiry as string | number);
+        // audit-ci disables a record whose expiry it cannot read. Do the same:
+        // keeping it would turn a temporary exception into a permanent one.
+        if (Number.isNaN(at.getTime())) {
+          invalidExpiry.push(key.trim());
+          continue;
+        }
+        rule.expires = at.toISOString();
+      }
+      if (typeof notes === "string" && notes) rule.reason = notes;
+      entries.push(rule);
+      if (!rule.module) bare++;
     }
-  }
+  });
 
-  return { entries, unsupported, bare };
+  return { entries, unsupported, invalidExpiry, bare };
+}
+
+/** One audit-ci entry in bartizan's grammar, or undefined if it has no equivalent. */
+function translateKey(raw: string): string | undefined {
+  const entry = raw.trim();
+  const pipe = entry.indexOf("|");
+  // An advisory anywhere means the same in both; a bare module name does not.
+  if (pipe === -1) return GHSA_RE.test(entry) ? entry : undefined;
+
+  const left = entry.slice(0, pipe).trim();
+  const right = entry.slice(pipe + 1).trim();
+  const leftIsGhsa = GHSA_RE.test(left);
+  const rightIsGhsa = GHSA_RE.test(right);
+
+  if (rightIsGhsa && !leftIsGhsa) return entry; // already `package|GHSA-id`
+  if (leftIsGhsa && !rightIsGhsa && !/[>*]/.test(right)) return `${right}|${left}`;
+  return undefined; // dependency path, wildcard, or ambiguous
 }
 
 /**
@@ -113,7 +161,7 @@ export function translateAuditCiConfig(raw: unknown, source: string): CompatResu
   if (severity) config.severity = severity;
 
   if (Array.isArray(input.allowlist)) {
-    const { entries, unsupported, bare } = translateAllowlist(input.allowlist);
+    const { entries, unsupported, invalidExpiry, bare } = translateAllowlist(input.allowlist, source);
     config.allowlist = entries;
 
     // A bare advisory id matches that advisory in any package - audit-ci's
@@ -122,6 +170,12 @@ export function translateAuditCiConfig(raw: unknown, source: string): CompatResu
       warnings.push(
         `${bare} allowlist entr${bare === 1 ? "y matches" : "ies match"} the advisory in any ` +
           `package. Scope them as "package|GHSA-..." to avoid suppressing an unrelated finding later.`,
+      );
+    }
+
+    if (invalidExpiry.length > 0) {
+      warnings.push(
+        `ignoring allowlist entries with an invalid expiry date: ${invalidExpiry.join(", ")}`,
       );
     }
 
