@@ -14,6 +14,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Node.js 22.12 or later is now required.** Node.js 20 is end-of-life, and the
+  patched releases of our test tooling no longer support it.
 - README comparison updated for `audit-ci` 8, which is maintained again and
   supports Yarn 4 and `bun audit`.
 

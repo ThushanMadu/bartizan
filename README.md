@@ -95,7 +95,7 @@ Or add it as a dev dependency:
 npm install --save-dev bartizan
 ```
 
-Requires Node.js 20 or later. The package is ESM-only.
+Requires Node.js 22.12 or later. The package is ESM-only.
 
 ## Usage
 
@@ -298,7 +298,7 @@ One directory per run — invoke it in each workspace's CI job, or per package.
 Workspace walking isn't built in yet.
 
 **What Node version does it need?**
-Node.js 20 or newer. The package is ESM-only.
+Node.js 22.12 or newer. The package is ESM-only.
 
 ## Replacing `audit-ci`
 
@@ -341,7 +341,6 @@ Compared with `audit-ci` 8.1.1 (December 2026):
 |  | `audit-ci` | `bartizan` |
 |---|:---:|:---:|
 | npm, Yarn 1–4, pnpm, Bun | supported | supported |
-| Minimum Node.js | 22.13 | 20 |
 | Runtime dependencies | 8 | 0 |
 | Config file | required | optional |
 | Allowlist scoping | module, advisory id, or dependency path with `*` wildcards | advisory id, package, or installed version |
