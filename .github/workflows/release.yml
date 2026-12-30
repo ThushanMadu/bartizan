@@ -100,14 +100,16 @@ jobs:
     environment: release
     permissions:
       contents: read
-      # Required for npm provenance: the package carries a signed attestation
-      # proving it was built from this repository, at this commit.
+      # npm trusted publishing: npm checks that this workflow, in this repository,
+      # is allowed to publish, so there is no token to store or renew. It also
+      # signs an attestation of the commit the package was built from.
       id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          # Trusted publishing needs npm 11.5.1 or later, which Node 22 does not ship.
+          node-version: 24
           cache: npm
           registry-url: https://registry.npmjs.org
       - run: npm ci
@@ -120,8 +122,6 @@ jobs:
       - name: Publish
         if: github.event_name == 'push' || inputs.dry_run == false
         run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Dry run only
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
